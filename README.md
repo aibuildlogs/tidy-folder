@@ -4,6 +4,8 @@ Tidy a messy Mac folder in one go: your Desktop or Downloads, sorted into neat f
 
 ![Tidy Folder tidying a demo Desktop](docs/preview.png)
 
+![Replay of the tidy: a messy Mac desktop sorted into folders](docs/demo.gif)
+
 ## Start here (no coding needed)
 
 1. Install Claude Code from [claude.com/claude-code](https://claude.com/claude-code).
