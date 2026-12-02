@@ -1,0 +1,88 @@
+{
+  "types": {
+    "Images": ["jpg", "jpeg", "jfif", "png", "gif", "webp", "heic", "heif", "tiff", "tif", "bmp", "svg", "ico", "avif", "raw", "cr2", "nef", "arw", "dng"],
+    "Videos": ["mp4", "mov", "m4v", "avi", "mkv", "webm", "wmv", "flv", "mpg", "mpeg", "3gp"],
+    "Audio": ["mp3", "wav", "flac", "aac", "m4a", "aiff", "aif", "ogg", "opus", "wma"],
+    "Documents": ["pdf", "doc", "docx", "txt", "rtf", "odt", "pages", "md", "markdown", "tex"],
+    "Spreadsheets": ["xls", "xlsx", "xlsm", "csv", "tsv", "ods", "numbers"],
+    "Presentations": ["ppt", "pptx", "odp", "key"],
+    "eBooks": ["epub", "mobi", "azw", "azw3", "djvu", "fb2"],
+    "Design": ["psd", "ai", "sketch", "fig", "xd", "indd", "eps", "afdesign", "afphoto"],
+    "Fonts": ["ttf", "otf", "woff", "woff2", "ttc"],
+    "Code": ["py", "js", "ts", "tsx", "jsx", "json", "html", "css", "sh", "rb", "go", "rs", "java", "c", "cpp", "h", "swift", "kt", "php", "sql", "yml", "yaml", "toml", "ipynb", "xml"],
+    "Installers": ["dmg", "pkg", "exe", "msi", "deb", "rpm", "appimage", "apk"],
+    "Archives": ["zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar", "iso"]
+  },
+  "document_exts": ["pdf", "doc", "docx", "txt", "rtf", "odt", "pages", "md", "markdown", "tex"],
+  "key_exts": ["p8", "pem", "key", "p12", "pfx", "cer", "crt", "mobileprovision", "env", "ppk", "jks", "keystore", "asc", "gpg", "kdbx", "ovpn"],
+  "key_names": ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials"],
+  "unfinished_exts": ["crdownload", "part", "download", "opdownload"],
+  "bundle_exts": ["app", "bundle", "framework", "plugin", "kext", "photoslibrary", "xcodeproj", "xcworkspace", "rtfd", "playground", "key", "pages", "numbers"],
+  "screenshot_name_patterns": ["Screenshot", "Screen Shot", "CleanShot", "Simulator Screen ?Shot"],
+  "uti_map": {
+    "public.image": "Images",
+    "public.movie": "Videos",
+    "public.audio": "Audio",
+    "com.adobe.pdf": "Documents",
+    "public.plain-text": "Documents",
+    "public.presentation": "Presentations",
+    "public.spreadsheet": "Spreadsheets",
+    "public.archive": "Archives",
+    "com.apple.disk-image": "Installers",
+    "public.font": "Fonts",
+    "public.source-code": "Code",
+    "public.script": "Code"
+  },
+  "purposes": [
+    {
+      "folder": "Resumes",
+      "name_words": ["resume", "cv", "curriculum"],
+      "name_phrases": ["curriculum vitae"],
+      "name_exclude": [],
+      "text_phrases": ["work experience", "education", "skills", "projects", "curriculum vitae", "professional summary", "career objective", "employment history", "technical skills"]
+    },
+    {
+      "folder": "Bills & Invoices",
+      "name_words": ["invoice", "invoices", "bill", "bills", "billing"],
+      "name_phrases": [],
+      "name_exclude": [],
+      "text_phrases": ["amount due", "invoice no", "invoice number", "bill date", "invoice date", "due date", "tax invoice", "bill to", "balance due", "billing period"]
+    },
+    {
+      "folder": "Receipts",
+      "name_words": ["receipt", "receipts"],
+      "name_phrases": [],
+      "name_exclude": [],
+      "text_phrases": ["receipt no", "receipt number", "payment received", "thank you for your purchase", "amount paid", "payment method", "paid via", "transaction id"]
+    },
+    {
+      "folder": "Statements",
+      "name_words": ["statement", "statements"],
+      "name_phrases": [],
+      "name_exclude": ["statement of purpose", "personal statement"],
+      "text_phrases": ["closing balance", "opening balance", "statement period", "account statement", "statement of account", "available balance", "transaction date"]
+    },
+    {
+      "folder": "Payslips",
+      "name_words": ["payslip", "payslips"],
+      "name_phrases": ["pay slip", "salary slip", "pay stub"],
+      "name_exclude": [],
+      "text_phrases": ["net pay", "gross pay", "net salary", "gross salary", "basic salary", "salary slip", "pay period", "provident fund", "total deductions", "total earnings"]
+    },
+    {
+      "folder": "Tax",
+      "name_words": ["tax", "taxes", "itr", "form16", "form26as", "gst"],
+      "name_phrases": ["form 16", "form 26as"],
+      "name_exclude": [],
+      "text_phrases": ["income tax return", "assessment year", "taxable income", "form 16", "tax deducted at source", "total tax payable", "itr-v", "acknowledgement number"]
+    },
+    {
+      "folder": "IDs",
+      "name_words": ["passport", "aadhaar", "aadhar", "visa"],
+      "name_phrases": ["pan card", "voter id", "id card", "driving licence", "driving license"],
+      "name_exclude": [],
+      "text_phrases": ["passport no", "date of birth", "unique identification", "government of india", "driving licence", "driver license", "date of expiry", "place of birth", "aadhaar", "voter"]
+    }
+  ],
+  "min_text_score": 2
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Tidy Folder</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 52'%3E%3Cpath d='M4 9a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v28a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z' fill='%233f97ea'/%3E%3Cpath d='M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v26a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z' fill='%2372bdf9'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/app.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="foldGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#86cbfc"/>
+      <stop offset="1" stop-color="#55aaf4"/>
+    </linearGradient>
+  </defs>
+</svg>
+
+<header class="bar">
+  <a class="brand" href="#tidy" data-go="tidy">
+    <svg class="brand-mark fold" viewBox="0 0 64 52" aria-hidden="true"><path class="fb" d="M4 9a5 5 0 0 1 5-5h14l6 6h26a5 5 0 0 1 5 5v28a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path class="ff" d="M4 17a5 5 0 0 1 5-5h46a5 5 0 0 1 5 5v26a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/></svg>
+    <span>Tidy Folder</span>
+  </a>
+  <nav class="nav" aria-label="Sections">
+    <button type="button" data-go="tidy">Tidy</button>
+    <button type="button" data-go="history">History</button>
+    <button type="button" data-go="schedules">Schedules</button>
+  </nav>
+  <button type="button" class="icon-btn" id="themeBtn" aria-label="Switch theme"></button>
+</header>
+
+<div id="notice" hidden></div>
+<main id="app" tabindex="-1">
+  <p class="empty">Loading…</p>
+</main>
+<dialog class="sheet" id="sheet" aria-labelledby="sheetTitle"></dialog>
+<div id="live" class="sr-only" aria-live="polite"></div>
+<noscript><p style="padding:24px">Tidy Folder needs JavaScript turned on in this browser.</p></noscript>
+</body>
+</html>

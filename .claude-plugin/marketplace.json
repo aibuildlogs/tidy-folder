@@ -1,0 +1,12 @@
+{
+  "name": "tidy-folder",
+  "description": "Tidy Folder: sort a cluttered Mac folder safely, with a plan first and undo.",
+  "owner": { "name": "The tidy-folder authors" },
+  "plugins": [
+    {
+      "name": "tidy-folder",
+      "source": "./",
+      "description": "Tidy a cluttered folder into type and purpose folders. Plan first, explicit yes, undoable."
+    }
+  ]
+}
