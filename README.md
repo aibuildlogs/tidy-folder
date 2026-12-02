@@ -16,6 +16,16 @@ Set up and open https://github.com/aibuildlogs/tidy-folder
 
 Claude installs it and opens a page in your browser, showing a practice folder of fake files. Nothing real is touched. Claude will ask your permission before it runs a few commands; that is normal. When you are ready, press "Choose another folder", or just ask Claude: "tidy my Desktop".
 
+### Already use Claude Code?
+
+Type this inside Claude Code instead (Claude Code 2.1.275 or newer):
+
+```
+/plugin install tidy-folder --marketplace aibuildlogs/tidy-folder
+```
+
+Then ask Claude: "tidy my Downloads".
+
 ## For Claude (if someone pasted this link)
 
 The person is probably not a programmer. Use plain words.
@@ -80,6 +90,7 @@ More in `references/commands.md`.
 
 1. Remove your schedules: `python3 scripts/tidy.py schedule remove ~/Downloads` (once per folder; `schedule list` shows them).
 2. Delete the folders `~/.claude/skills/tidy-folder` and `~/.claude/tidy-folder`. The second one holds your undo history, so undo anything you want back first.
+3. If you installed it as a plugin, type `/plugin uninstall tidy-folder` inside Claude Code instead of deleting the skills folder.
 
 ## Requirements
 
