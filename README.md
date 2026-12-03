@@ -1,7 +1,5 @@
 # Tidy Folder
 
-[![tests](https://github.com/aibuildlogs/tidy-folder/actions/workflows/tests.yml/badge.svg)](https://github.com/aibuildlogs/tidy-folder/actions/workflows/tests.yml)
-
 Tidy a messy folder in one go, on a Mac or a Windows PC: your Desktop or Downloads, sorted into neat folders, with a plan you check first and an undo if you change your mind.
 
 ![Tidy Folder tidying a demo Desktop](docs/preview.png)
