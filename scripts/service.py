@@ -12,6 +12,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+import platforms
 import runs
 import schedule as sched
 import snapshots
@@ -25,6 +26,7 @@ _REASON_LABELS = [
     ("hidden", "hidden", "hidden"),
     ("symlink", "symlink", "symlinks"),
     ("alias", "alias", "aliases"),
+    ("shortcut", "shortcut", "shortcuts"),
     ("unfinished download", "unfinished download", "unfinished downloads"),
     ("not a regular file", "not a regular file", "not a regular file"),
 ]
@@ -108,6 +110,8 @@ def add_schedule_flow(folder, every, at, weekday=None, day=None, by="none", load
     demo = runs.state_dir().expanduser().resolve() / "demo"
     if target == demo or demo in target.parents:
         raise runs.PlanError("the practice folder can't be scheduled")
+    if platforms.SCHEDULES_NOTE:
+        raise ValueError(platforms.SCHEDULES_NOTE)
     res = sched.add_schedule(folder, every, at, weekday=weekday, day=day, by=by, load=load)
     if load:
         sched.kickstart(res["label"])

@@ -2,8 +2,33 @@
 from __future__ import annotations
 
 import os
+import shutil
+import sys
+import tempfile
 import zipfile
 from pathlib import Path
+
+if sys.platform == "win32":
+    # Windows keeps the temp folder under AppData, which is hidden, and check_target refuses
+    # hidden settings folders on purpose. So the tests make their folders somewhere visible.
+    _base = os.environ.get("RUNNER_TEMP") or os.path.join(os.path.expanduser("~"), "tidy-folder-tests")
+    os.makedirs(_base, exist_ok=True)
+    tempfile.tempdir = _base
+
+
+def _can_symlink() -> bool:
+    """Windows allows symlinks only in Developer Mode or as an administrator."""
+    d = tempfile.mkdtemp()
+    try:
+        os.symlink("a", os.path.join(d, "b"))
+        return True
+    except (OSError, NotImplementedError):
+        return False
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
+
+
+CAN_SYMLINK = _can_symlink()
 
 
 def make_pdf(path, text):
@@ -72,7 +97,8 @@ def make_messy_folder(root):
     (root / "script.py").write_text("print('hi')\n")
     (root / ".hidden.txt").write_text("hidden\n")
     (root / "partial.crdownload").write_bytes(b"\0" * 8)
-    os.symlink("holiday.jpg", root / "link.png")
+    if CAN_SYMLINK:
+        os.symlink("holiday.jpg", root / "link.png")
     (root / "My Folder").mkdir()
     (root / "My Folder" / "inside.txt").write_text("inside\n")
     (root / "Tool.app").mkdir()

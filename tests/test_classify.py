@@ -16,7 +16,8 @@ sys.path.insert(0, str(SKILL / "tests"))
 
 import classify  # noqa: E402
 from classify import extract_text, inspect_entry, is_alias, load_rules  # noqa: E402
-from fixtures import make_docx, make_messy_folder, make_pdf, tree  # noqa: E402
+import platforms  # noqa: E402
+from fixtures import CAN_SYMLINK, make_docx, make_messy_folder, make_pdf, tree  # noqa: E402
 
 
 class ClassifyTests(unittest.TestCase):
@@ -111,9 +112,12 @@ class ClassifyTests(unittest.TestCase):
         self.assertTrue(e.category)
 
     def test_skip_reasons(self):
-        names = (".hidden.txt", "partial.crdownload", "link.png", "My Folder", "Tool.app")
-        self.assertEqual([self.cat(n).reason for n in names],
-                         ["hidden", "unfinished download", "symlink", "folder", "bundle"])
+        names = [".hidden.txt", "partial.crdownload", "My Folder", "Tool.app"]
+        want = ["hidden", "unfinished download", "folder", "bundle"]
+        if CAN_SYMLINK:
+            names.append("link.png")
+            want.append("symlink")
+        self.assertEqual([self.cat(n).reason for n in names], want)
         self.assertTrue(all(self.cat(n).action == "skip" for n in names))
 
     def test_git_repo_dir_is_a_folder(self):
@@ -191,7 +195,10 @@ class DatalessTests(unittest.TestCase):
         st = self.real_lstat(path, *a, **k)
         if os.path.basename(str(path)) in self.names:
             fields = {n: getattr(st, n) for n in dir(st) if n.startswith("st_")}
-            fields["st_flags"] = classify.SF_DATALESS
+            if platforms.IS_WINDOWS:
+                fields["st_file_attributes"] = platforms.PLACEHOLDER_ATTRS
+            else:
+                fields["st_flags"] = classify.SF_DATALESS
             return types.SimpleNamespace(**fields)
         return st
 
@@ -219,7 +226,9 @@ class DatalessTests(unittest.TestCase):
         self.assertEqual(self.inspect("invoice march.pdf").category,
                          "Documents/Bills & Invoices")
         e = self.inspect("scan_007.pdf")
-        self.assertEqual((e.category, e.reason), ("Documents/Other", "in iCloud, not downloaded"))
+        self.assertEqual((e.category, e.reason), ("Documents/Other", classify.NOT_DOWNLOADED))
+        self.assertIn(classify.NOT_DOWNLOADED, ("in iCloud, not downloaded", "in OneDrive, not downloaded",
+                                                "in the cloud, not downloaded"))
 
     def test_dot_key_is_a_key_file_and_never_an_alias(self):
         for n in ("secret.key", "deck.key"):

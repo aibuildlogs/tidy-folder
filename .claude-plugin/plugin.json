@@ -1,8 +1,8 @@
 {
   "name": "tidy-folder",
-  "description": "Tidy a cluttered Mac folder (Desktop, Downloads) into type and purpose folders. Plan first, explicit yes, never overwrites, fully undoable.",
-  "version": "1.0.0",
+  "description": "Tidy a cluttered folder (Desktop, Downloads) on a Mac or Windows PC into type and purpose folders. Plan first, explicit yes, never overwrites, fully undoable.",
+  "version": "1.1.0",
   "license": "MIT",
   "repository": "https://github.com/aibuildlogs/tidy-folder",
-  "keywords": ["files", "tidy", "organize", "macos"]
+  "keywords": ["files", "tidy", "organize", "macos", "windows"]
 }

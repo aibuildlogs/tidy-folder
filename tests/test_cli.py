@@ -14,6 +14,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(SKILL / "tests"))
 
+import platforms  # noqa: E402
 from fixtures import make_messy_folder, tree  # noqa: E402
 
 TIDY = SKILL / "scripts" / "tidy.py"
@@ -162,6 +163,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("Will move", out)
 
+    @unittest.skipIf(platforms.SCHEDULES_NOTE, "schedules are Mac-only for now")
     def test_no_load_does_not_touch_launchctl(self):
         # With --no-load nothing is loaded or kickstarted; a plist file exists afterwards.
         self.run_ok("schedule", "add", self.root, "--every", "day", "--at", "09:00", "--no-load")

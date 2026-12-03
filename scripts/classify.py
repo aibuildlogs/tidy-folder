@@ -11,16 +11,20 @@ import re
 import shutil
 import stat
 import subprocess
+import time
 import unicodedata
 import zipfile
+import zlib
 from dataclasses import dataclass
 from html import unescape
 from pathlib import Path
 
+import platforms
+
 RULES_PATH = Path(__file__).resolve().parent.parent / "rules.json"
 TIMEOUT = 15
-SF_DATALESS = 0x40000000  # an iCloud file that is not downloaded; opening it would fetch it
-NOT_DOWNLOADED = "in iCloud, not downloaded"
+SF_DATALESS = platforms.SF_DATALESS  # macOS: an iCloud file that is not downloaded
+NOT_DOWNLOADED = platforms.NOT_DOWNLOADED
 TEXT_EXTS = {"txt", "md", "markdown", "tex"}
 TEXTUTIL_EXTS = {"doc", "rtf", "odt"}
 MIME_PREFIXES = (("image/", "Images"), ("video/", "Videos"), ("audio/", "Audio"),
@@ -69,9 +73,8 @@ def is_alias(path: Path) -> bool:
 
 
 def _is_hidden(path: Path, st: os.stat_result) -> bool:
-    if path.name.startswith(".") or path.name == "Icon\r":
-        return True
-    return bool(getattr(st, "st_flags", 0) & getattr(stat, "UF_HIDDEN", 0))
+    """Dot-files, the OS's own housekeeping files, and files flagged hidden by Finder or Explorer."""
+    return platforms.hidden_name(path.name) or platforms.hidden_flag(st)
 
 
 def _is_key_file(path: Path, rules: dict, dataless: bool = False) -> bool:
@@ -160,11 +163,145 @@ def _mdimport_text(path: Path) -> str:
     return m.group(1).replace('\\"', '"').replace("\\n", "\n") if m else ""
 
 
+def _which(name: str, extra=()) -> "str | None":
+    """shutil.which, except that a hit in the working folder does not count: on Windows,
+    Python 3.9-3.11 search the working folder first, and that may be the folder being tidied."""
+    search = os.pathsep.join([os.environ.get("PATH", "")] + list(extra))
+    exe = shutil.which(name, path=search)
+    if exe and platforms.IS_WINDOWS:
+        dirs = {os.path.normcase(os.path.abspath(d)) for d in search.split(os.pathsep) if d}
+        if os.path.normcase(os.path.abspath(os.path.dirname(exe))) not in dirs:
+            return None
+    return exe
+
+
 def _pdf_text(path: Path) -> str:
-    search = os.environ.get("PATH", "") + os.pathsep + "/opt/homebrew/bin" + os.pathsep + "/usr/local/bin"
-    exe = shutil.which("pdftotext", path=search)
+    exe = _which("pdftotext", ("/opt/homebrew/bin", "/usr/local/bin"))
     text = _run([exe, "-l", "2", "-q", str(path), "-"]) if exe else ""
-    return text if text.strip() else _mdimport_text(path)
+    if not text.strip():
+        text = _mdimport_text(path)
+    return text if text.strip() else _plain_pdf_text(path)
+
+
+# The built-in PDF reader. Everything below is linear in the input and capped, so a huge,
+# broken or hostile PDF costs a bounded amount of time and memory and simply yields nothing.
+_PDF_MAX_BYTES = 4_000_000      # of the file
+_PDF_MAX_STREAM = 2_000_000     # inflated bytes per stream
+_PDF_MAX_TOTAL = 12_000_000     # bytes scanned per file
+_PDF_MAX_STRING = 4_000         # bytes in one string
+_PDF_TIME_BUDGET = 1.5          # seconds per file
+_PDF_SPECIAL = re.compile(rb"[()\[\]]")
+_PDF_STRING_STOP = re.compile(rb"[\\()]")
+_PDF_OPERATOR = re.compile(rb"\s*([^\s\[\]()<>/%]{1,2})(?![^\s\[\]()<>/%])")
+_PDF_NUMBER = re.compile(rb"\s*(-?\d+(?:\.\d*)?)")
+_PDF_PRINTABLE = bytes(range(32, 127)) + b"\t\n\r"
+_PDF_ESCAPES = {b"n": b"\n", b"r": b"\r", b"t": b"\t", b"b": b"\b", b"f": b"\f",
+                b"(": b"(", b")": b")", b"\\": b"\\"}
+
+
+def _pdf_unescape(raw: bytes) -> bytes:
+    def one(m):
+        esc = m.group(1)
+        if esc[:1] in b"01234567":   # the octal alternative matched, so esc is all octal
+            return bytes([int(esc, 8) & 0xFF])
+        return _PDF_ESCAPES.get(esc, b"")
+    return re.sub(rb"\\([0-7]{1,3}|.)", one, raw, flags=re.DOTALL)
+
+
+def _pdf_string(body: bytes, start: int):
+    """The bytes inside the literal string that opens at `start` (nesting and escapes
+    honoured), and the index after it. (None, end) when it does not close within the
+    size limit; the caller then skips everything scanned."""
+    depth, i = 0, start
+    limit = min(len(body), start + _PDF_MAX_STRING)
+    while True:
+        m = _PDF_STRING_STOP.search(body, i, limit)
+        if not m:
+            return None, limit
+        c = m.group()
+        i = m.end() + (1 if c == b"\\" else 0)
+        if c == b"(":
+            depth += 1
+        elif c == b")":
+            depth -= 1
+            if depth == 0:
+                return body[start + 1:m.start()], i
+
+
+def _pdf_shown(body: bytes, deadline: float) -> list:
+    """The raw strings that Tj, ', " and TJ draw in one content stream, in order. Pieces of a
+    TJ array are joined; a kerning gap wide enough to be a word gap becomes a space."""
+    out, array, i = [], None, 0
+    while time.monotonic() < deadline:
+        m = _PDF_SPECIAL.search(body, i)
+        if not m:
+            break
+        c = m.group()
+        if c == b"(":
+            raw, i = _pdf_string(body, m.start())
+            if raw is None:
+                array = None
+            elif array is not None:
+                array.append(raw)
+                n = _PDF_NUMBER.match(body, i)
+                if n and float(n.group(1)) < -150:
+                    array.append(b" ")
+            else:
+                op = _PDF_OPERATOR.match(body, i)
+                if op and op.group(1) in (b"Tj", b"'", b'"'):
+                    out.append(raw)
+        elif c == b"[":
+            array, i = [], m.end()
+        elif c == b"]":
+            op = _PDF_OPERATOR.match(body, m.end())
+            if array and op and op.group(1) == b"TJ":
+                out.append(b"".join(array))
+            array, i = None, m.end()
+        else:
+            i = m.end()
+    return out
+
+
+def _pdf_streams(data: bytes):
+    """Each stream body in the file, inflated (with a size cap) when it is FlateDecode."""
+    total = 0
+    parts = data.split(b"endstream")
+    for part in parts[:-1]:
+        k = part.rfind(b"stream")
+        if k < 0:
+            continue
+        head, body = part[max(0, k - 2000):k], part[k + 6:]
+        body = body[2:] if body.startswith(b"\r\n") else body[1:] if body.startswith(b"\n") else body
+        if b"FlateDecode" in head or body[:1] == b"\x78":
+            for wbits in (zlib.MAX_WBITS, -zlib.MAX_WBITS):
+                try:
+                    body = zlib.decompressobj(wbits).decompress(body, _PDF_MAX_STREAM)
+                    break
+                except zlib.error:
+                    continue
+        total += len(body)
+        yield body
+        if total > _PDF_MAX_TOTAL:
+            return
+
+
+def _plain_pdf_text(path: Path) -> str:
+    """Text from simple PDFs when no PDF tool is installed (Windows, Linux): the strings the
+    text-showing operators draw, with FlateDecode streams inflated first. Enough for the words
+    that name a bill or a payslip; PDFs with subset fonts give nothing, as before."""
+    data = _head(path, _PDF_MAX_BYTES)
+    if not data.startswith(b"%PDF"):
+        return ""
+    deadline = time.monotonic() + _PDF_TIME_BUDGET
+    words = []
+    for body in _pdf_streams(data):
+        for raw in _pdf_shown(body, deadline):
+            text = _pdf_unescape(raw)
+            if text and len(text.translate(None, _PDF_PRINTABLE)) * 5 <= len(text):
+                words.append(text.decode("latin-1"))
+        if time.monotonic() > deadline:
+            break
+    return " ".join(words)
 
 
 def extract_text(path: Path, limit: int = 6000) -> str:
@@ -205,9 +342,11 @@ def inspect_entry(path: Path, rules: dict) -> Entry:
         return _skip(path, "bundle" if _ext(path) in rules["bundle_exts"] else "folder")
     if not stat.S_ISREG(st.st_mode):
         return _skip(path, "not a regular file")
-    dataless = bool(getattr(st, "st_flags", 0) & SF_DATALESS)
+    dataless = platforms.is_placeholder(st)
     if not dataless and is_alias(path):
         return _skip(path, "alias")
+    if _ext(path) in rules.get("shortcut_exts", ()):
+        return _skip(path, "shortcut")
     if _ext(path) in rules["unfinished_exts"]:
         return _skip(path, "unfinished download")
     if _is_key_file(path, rules, dataless):

@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import platforms  # noqa: E402
 import runs  # noqa: E402
 import schedule as sched  # noqa: E402
 import server  # noqa: E402
@@ -70,8 +71,8 @@ def cmd_undo(a):
         print("Could not put back (still where the tidy left them):")
         for f in res["failed"]:
             print("  %s: %s" % (_rel(f["path"], base), f["error"]))
-        print("Fix that (for example unlock the file in Finder), then run undo again: "
-              "only these files are retried.")
+        print("Fix that (close the file in the program using it, or unlock it in %s), then run "
+              "undo again: only these files are retried." % platforms.FILE_MANAGER)
     if res["removed_dirs"]:
         print("%s %s:" % ("Would remove" if a.dry_run else "Removed",
                           _n(len(res["removed_dirs"]), "empty folder", "empty folders")))
@@ -208,7 +209,7 @@ def build_parser():
     s.add_argument("--by", choices=BY, default="none")
     s.set_defaults(fn=cmd_scheduled_run)
 
-    s = sub.add_parser("serve", help="open the tidy page in your browser (this Mac only)")
+    s = sub.add_parser("serve", help="open the tidy page in your browser (this computer only)")
     s.add_argument("--port", type=int, default=8777)
     s.add_argument("--open", action="store_true", help="open the page in the browser")
     s.add_argument("--demo", action="store_true", help="start with a fake demo folder")
@@ -218,6 +219,12 @@ def build_parser():
 
 
 def main(argv=None) -> int:
+    if platforms.IS_WINDOWS:  # piped output (how Claude reads it) would otherwise use the legacy code page
+        for stream in (sys.stdout, sys.stderr):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except (AttributeError, ValueError):
+                pass
     args = build_parser().parse_args(argv)
     try:
         args.fn(args)

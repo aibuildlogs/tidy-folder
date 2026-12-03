@@ -1,5 +1,5 @@
 /* Tidy Folder: the local page. No build step and no external requests.
-   It talks only to the Tidy Folder server on this Mac, sending the per-launch
+   It talks only to the Tidy Folder server on this computer, sending the per-launch
    token with every API call. Files are moved only by the server; this page shows
    the plan, asks for the yes, and plays back what the run log says happened. */
 'use strict';
@@ -84,7 +84,7 @@
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
   const base = (p) => String(p).split('/').filter(Boolean).pop() || String(p);
   const dirOf = (p) => { const i = String(p).lastIndexOf('/'); return i < 0 ? '' : String(p).slice(0, i); };
-  const tilde = (p) => String(p || '').replace(/^\/Users\/[^/]+(?=\/|$)/, '~');
+  const tilde = (p) => String(p || '').replace(/^(?:\/Users\/[^/]+|[A-Za-z]:\/Users\/[^/]+)(?=\/|$)/, '~');
   const DEMO_RE = /\/demo\/(\d{8})-(\d{2})(\d{2})(\d{2})-[0-9a-f]{4}\/Desktop$/;
   const isDemo = (p) => DEMO_RE.test(p || '');
   const folderLabel = (p) => { const m = DEMO_RE.exec(p || ''); return m ? 'Demo Desktop (' + m[2] + ':' + m[3] + ')' : base(p); };
@@ -111,7 +111,7 @@
   }
   const LEFT = {
     folder: ['folder', 'folders'], bundle: ['app or bundle', 'apps and bundles'], hidden: ['hidden file', 'hidden files'],
-    symlink: ['symlink', 'symlinks'], alias: ['Finder alias', 'Finder aliases'],
+    symlink: ['symlink', 'symlinks'], alias: ['Finder alias', 'Finder aliases'], shortcut: ['shortcut', 'shortcuts'],
     'unfinished download': ['unfinished download', 'unfinished downloads'],
     'not a regular file': ['special file', 'special files'], 'skipped by you': ['skipped by you', 'skipped by you'],
   };
@@ -208,7 +208,8 @@
       [/there is no current plan/, 'Make a plan first.'],
       [/outside the folder/, 'That item is outside the folder being tidied.'],
       [/no such file/, 'That file is not there any more.'],
-      [/picker failed/, 'The Mac folder picker didn’t open. Try again.'],
+      [/picker failed/, 'The folder picker didn’t open. Try again.'],
+      [/no folder picker here/, 'There is no folder picker on this system. Ask Claude to open Tidy Folder on the folder you want.'],
       [/launchctl/, 'macOS did not accept the schedule. ' + m],
     ];
     for (const [re, text] of rules) if (re.test(m)) return text;
@@ -240,7 +241,13 @@
   const S = {
     view: 'start', plan: null, by: 'none', run: null, undone: false, undoClean: false, adjusts: [], busy: false, anim: null, scene: null,
     chips: new Map(), tiles: new Map(), snapFolder: null, form: null,
+    os: 'mac', fm: 'Finder', schedulesNote: '',
   };
+  function hostInfo(st) {
+    S.os = st.os || 'mac';
+    S.fm = st.file_manager || 'Finder';
+    S.schedulesNote = st.schedules_note || '';
+  }
 
   function go(view) {
     if (!TOKEN) view = 'nokey';
@@ -366,7 +373,7 @@
         quick.map(([name, path, hint]) => h('button', { class: 'pick-btn', type: 'button', onclick: (e) => makePlan(path, S.by, e.currentTarget) },
           svg(FOLD), h('b', { text: name }), h('small', { text: hint }))),
         h('button', { class: 'pick-btn choose', type: 'button', onclick: (e) => chooseFolder(e.currentTarget) },
-          svg(FOLD), h('b', { text: 'Choose folder…' }), h('small', { text: 'Pick any folder in Finder' }))),
+          svg(FOLD), h('b', { text: 'Choose folder…' }), h('small', { text: 'Pick any folder in ' + S.fm }))),
       h('div', { class: 'field-row' }, h('span', { class: 'field-label', id: 'startBy', text: 'Date folders' }),
         seg(BY_OPTS, S.by, (v) => { S.by = v; render(); }, 'startBy')),
       h('div', { class: 'demo-card' },
@@ -748,7 +755,7 @@
         h('div', null, h('h1', { class: 'hero-title', text: title }), h('p', { class: 'lede', text: lede })),
         h('div', { class: 'done-actions' },
           h('button', { class: 'btn primary', type: 'button', disabled: !moves.length, onclick: () => S.scene && S.scene.play() }, icon('replay'), 'Replay'),
-          h('button', { class: 'btn', type: 'button', onclick: (e) => openInFinder(moves, e.currentTarget) }, icon('finder'), 'Open in Finder'),
+          h('button', { class: 'btn', type: 'button', onclick: (e) => openInFinder(moves, e.currentTarget) }, icon('finder'), 'Open in ' + S.fm),
           S.undone
             ? h('button', { class: 'btn', type: 'button', onclick: (e) => makePlan(p.target, p.by, e.currentTarget) }, 'Plan this folder again')
             : h('button', { class: 'btn', type: 'button', disabled: !moves.length, onclick: () => openUndo(r.id, p.target) }, icon('undo'), 'Undo this tidy'),
@@ -976,7 +983,7 @@
           res.removed_dirs.length ? h('p', { class: 'sub', text: plural(res.removed_dirs.length, 'empty folder') + ' made by the tidy ' + (res.removed_dirs.length === 1 ? 'was' : 'were') + ' removed.' }) : null,
           all ? h('p', { class: 'sub', text: 'Every file went back to where it was.' }) : null,
           block('Can’t be found', 'These were moved or deleted after the tidy, so they were not put back:', res.missing.map((x) => relTo(x, res.target))),
-          block('Could not put back', 'These are still where the tidy left them. Fix that (for example, unlock the file in Finder), then press Undo again. Only these files are tried again.',
+          block('Could not put back', 'These are still where the tidy left them. Fix that (close the file in the program using it, or unlock it in ' + S.fm + '), then press Undo again. Only these files are tried again.',
             failed.map((f) => relTo(f.path, res.target) + ': ' + f.error)),
           block('Folders left in place', 'These folders could not be removed, so they were left as they are:', kept.map((x) => relTo(x, res.target)).sort()));
         foot.replaceChildren(closeBtn('Done', true));
@@ -1065,6 +1072,12 @@
     return t + (BY_TEXT[s.by] || '');
   }
   function viewSchedules() {
+    if (S.schedulesNote) {
+      return h('section', null,
+        h('h1', { class: 'page-title' }, 'Schedules ', h('span', { class: 'pill', text: 'Beta' })),
+        h('p', { class: 'lede', text: S.schedulesNote }),
+        h('p', { class: 'sub', text: 'On a Mac, a schedule looks at a folder on a timer and sends a notification when files are ready to tidy. It never moves anything by itself.' }));
+    }
     const f = S.form || (S.form = { folder: '~/Downloads', label: 'Downloads', every: 'week', weekday: 'sun', day: 1, at: '10:00', by: 'none', review: false });
     const listBox = h('div', { class: 'rows' }, h('p', { class: 'empty', text: 'Loading…' }));
     const formBox = h('div');
@@ -1175,6 +1188,7 @@
     if (doc.hidden || S.busy || S.anim || S.view !== 'board' || sheet().open) return;
     try {
       const st = await api('GET', '/api/state');
+      hostInfo(st);
       if (S.busy || S.anim || S.view !== 'board' || sheet().open) return;
       if (st.plan && st.run && st.run.status === 'running' && st.run.id === st.plan.id) { S.plan = st.plan; startPlayback(st.run.id); }
       else if (st.plan && JSON.stringify(st.plan) !== JSON.stringify(S.plan)) {
@@ -1209,6 +1223,7 @@
       notify(e);
       return;
     }
+    hostInfo(st);
     S.plan = st.plan;
     if (S.plan) {
       S.by = S.plan.by || 'none';

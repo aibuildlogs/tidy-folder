@@ -1,6 +1,6 @@
 {
   "name": "tidy-folder",
-  "description": "Tidy Folder: sort a cluttered Mac folder safely, with a plan first and undo.",
+  "description": "Tidy Folder: sort a cluttered folder safely on a Mac or Windows PC, with a plan first and undo.",
   "owner": { "name": "The tidy-folder authors" },
   "plugins": [
     {

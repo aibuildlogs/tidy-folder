@@ -12,13 +12,14 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+import platforms
 from classify import load_rules
-from runs import state_dir
+from runs import resolve_folder, state_dir
 
 
 def folder_key(folder) -> str:
     """Stable, filesystem-safe key: name slug plus 8 chars of the path's sha1."""
-    p = Path(folder).expanduser().resolve()
+    p = resolve_folder(folder)
     slug = re.sub(r"[^a-z0-9]+", "-", p.name.lower()).strip("-") or "folder"
     digest = hashlib.sha1(str(p).encode("utf-8", "surrogateescape")).hexdigest()[:8]
     return "%s-%s" % (slug, digest)
@@ -31,18 +32,24 @@ def _snap_dir(folder) -> Path:
 def _count_items(path: str) -> int:
     try:
         with os.scandir(path) as it:
-            return sum(1 for e in it if not e.name.startswith("."))
+            return sum(1 for e in it if not platforms.hidden_name(e.name))
     except OSError:
         return 0
 
 
 def take_snapshot(folder, event: str) -> dict:
-    p = Path(folder).expanduser().resolve()
+    p = resolve_folder(folder)
     bundle_exts = {x.lower().lstrip(".") for x in load_rules()["bundle_exts"]}
     entries = {}
     with os.scandir(str(p)) as it:
         for e in sorted(it, key=lambda x: x.name):
-            if e.name.startswith("."):
+            if platforms.hidden_name(e.name):
+                continue
+            try:
+                st = e.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if platforms.hidden_flag(st):
                 continue
             if e.is_symlink():
                 entries[e.name] = {"kind": "link"}
@@ -51,10 +58,6 @@ def take_snapshot(folder, event: str) -> dict:
                 kind = "bundle" if ext and ext in bundle_exts else "folder"
                 entries[e.name] = {"kind": kind, "items": _count_items(e.path)}
             else:
-                try:
-                    st = e.stat(follow_symlinks=False)
-                except OSError:
-                    continue
                 entries[e.name] = {"kind": "file", "size": st.st_size,
                                    "mtime": st.st_mtime}
     return {"folder": str(p), "taken": datetime.now().isoformat(timespec="microseconds"),

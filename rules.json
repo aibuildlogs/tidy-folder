@@ -17,8 +17,9 @@
   "key_exts": ["p8", "pem", "key", "p12", "pfx", "cer", "crt", "mobileprovision", "env", "ppk", "jks", "keystore", "asc", "gpg", "kdbx", "ovpn"],
   "key_names": ["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials"],
   "unfinished_exts": ["crdownload", "part", "download", "opdownload"],
+  "shortcut_exts": ["lnk", "url", "webloc"],
   "bundle_exts": ["app", "bundle", "framework", "plugin", "kext", "photoslibrary", "xcodeproj", "xcworkspace", "rtfd", "playground", "key", "pages", "numbers"],
-  "screenshot_name_patterns": ["Screenshot", "Screen Shot", "CleanShot", "Simulator Screen ?Shot"],
+  "screenshot_name_patterns": ["Screenshot", "Screen Shot", "CleanShot", "Simulator Screen ?Shot", "Annotation \\d{4}-", "Capture( \\(\\d+\\))?\\.(png|jpe?g)$"],
   "uti_map": {
     "public.image": "Images",
     "public.movie": "Videos",

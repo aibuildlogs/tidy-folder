@@ -9,6 +9,7 @@ import tempfile
 import unicodedata
 import unittest
 from datetime import datetime
+from unittest import mock
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parent.parent
@@ -19,7 +20,7 @@ import runs  # noqa: E402
 from runs import (PlanError, UnsafeTarget, adjust_plan, apply_plan, build_plan,  # noqa: E402
                   check_target, date_subdir, file_date, list_runs, load_plan,
                   safe_rename, save_plan, undo_run, unique_name)
-from fixtures import make_messy_folder, tree  # noqa: E402
+from fixtures import CAN_SYMLINK, make_messy_folder, tree  # noqa: E402
 
 
 def mktemp(test):
@@ -213,7 +214,8 @@ class ApplyUndoTests(RunsTestCase):
         self.assertTrue((root / "Documents/Bills & Invoices/scan_001.pdf").exists())
         self.assertTrue((root / "AuthKey_ABC123.p8").exists())
         self.assertTrue((root / "My Folder").is_dir())
-        self.assertTrue((root / "link.png").is_symlink())
+        if CAN_SYMLINK:
+            self.assertTrue((root / "link.png").is_symlink())
         self.assertEqual(len(res["moved"]), len(plan["moves"]))
         self.assertEqual(res["run_id"], plan["id"])
         undone = undo_run()
@@ -221,7 +223,8 @@ class ApplyUndoTests(RunsTestCase):
         self.assertFalse((root / "Images").exists())
         self.assertEqual(len(undone["restored"]), len(plan["moves"]))
         self.assertTrue(undone["removed_dirs"])
-        self.assertTrue((root / "link.png").is_symlink())
+        if CAN_SYMLINK:
+            self.assertTrue((root / "link.png").is_symlink())
 
     def test_log_order_and_fsync_content(self):
         plan = build_plan(self.root)
@@ -296,6 +299,7 @@ class ApplyUndoTests(RunsTestCase):
         self.assertIn(["holiday.jpg", "changed since plan"], res["skipped"])
         self.assertTrue((self.root / "holiday.jpg").exists())
 
+    @unittest.skipUnless(CAN_SYMLINK, "symlinks need Developer Mode on Windows")
     def test_missing_and_symlinked_sources_are_skipped(self):
         plan = build_plan(self.root)
         os.unlink(self.root / "holiday.jpg")
@@ -559,6 +563,9 @@ class SafetyTests(RunsTestCase):
         old = os.environ.get("HOME")
         os.environ["HOME"] = str(home)
         self.addCleanup(self._restore_home, old)
+        patched = mock.patch.object(Path, "home", return_value=home)  # Windows reads USERPROFILE
+        patched.start()
+        self.addCleanup(patched.stop)
         for rel in (".ssh", ".config/x", ".claude/skills", "Documents/.hidden/deep"):
             (home / rel).mkdir(parents=True)
             with self.assertRaises(UnsafeTarget, msg=rel) as cm:

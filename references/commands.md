@@ -1,6 +1,12 @@
 # tidy-folder reference
 
-Run everything as `python3 "<skill dir>/scripts/tidy.py" <command>`. State lives in `~/.claude/tidy-folder/` (override with the `TIDY_FOLDER_STATE` environment variable).
+Run everything as `python3 "<skill dir>/scripts/tidy.py" <command>` (`python` instead of `python3` on Windows). State lives in `~/.claude/tidy-folder/` (on Windows `C:\Users\<you>\.claude\tidy-folder\`; override with the `TIDY_FOLDER_STATE` environment variable).
+
+## Platforms
+
+- macOS: everything.
+- Windows 10 and 11: everything except schedules. The page's folder picker and "Open in Explorer" use Windows' own dialogs. `Desktop`, `Downloads` and the other known folders are found where Windows keeps them, even when OneDrive has moved them. Output is UTF-8.
+- Linux: the commands and the page work and are tested; there is no folder picker and no schedules.
 
 ## Commands
 
@@ -12,7 +18,7 @@ Run everything as `python3 "<skill dir>/scripts/tidy.py" <command>`. State lives
 | `undo [run id] [--dry-run]` | Put back every file that is still where the tidy put it. `--dry-run` shows what would happen. Lists files that were missing, came back as "(restored)", or could not be put back (the run then stays `partial`; run undo again after fixing the cause and only those are retried). |
 | `history [--folder <folder>]` | List past runs, or one folder's snapshots. |
 | `changes <folder>` | What changed in the folder since its last snapshot. Saves nothing. |
-| `schedule add <folder> --every day\|week\|month --at HH:MM [--weekday sun..sat] [--day N] [--by ...] [--no-load]` | Create a plan-and-notify LaunchAgent. `--no-load` writes it without starting it. |
+| `schedule add <folder> --every day\|week\|month --at HH:MM [--weekday sun..sat] [--day N] [--by ...] [--no-load]` | Create a plan-and-notify LaunchAgent (Mac only; refused elsewhere). `--no-load` writes it without starting it. |
 | `schedule list` / `schedule remove <folder-or-label>` | Show or remove schedules. |
 | `scheduled-run <folder>` | What the schedule runs. Never moves files. Not for manual use. |
 | `serve [--open] [--demo] [--folder <folder>] [--port N]` | Start the local page. Prints the URL with a token and blocks until Ctrl-C. Port 8777, or the next free one. |
@@ -21,8 +27,8 @@ Exit codes: 0 success, 2 the request was refused (unsafe folder, bad argument), 
 
 ## What each category holds
 
-- Screenshots: macOS screenshots (flagged by macOS or named like one). Images, Videos (including screen recordings), Audio.
-- Documents, split by purpose: Resumes, Bills & Invoices, Receipts, Statements, Payslips, Tax, IDs, Other. Purpose comes from the file name first, then from the text of the first two pages, read on the Mac. Low-confidence or scanned documents go to Documents/Other.
+- Screenshots: screenshots from macOS or Windows (flagged by macOS, or named like one: "Screenshot …", "Screen Shot …", "CleanShot …", "Annotation …", "Capture.PNG"). Images, Videos (including screen recordings), Audio.
+- Documents, split by purpose: Resumes, Bills & Invoices, Receipts, Statements, Payslips, Tax, IDs, Other. Purpose comes from the file name first, then from the document's text, read on this computer: with macOS's own tools on a Mac (pdftotext when installed, else Spotlight's importer), and with a small built-in reader for PDF and Word (.docx) files elsewhere. The built-in reader sees only plain text, so scanned PDFs and PDFs with embedded subset fonts are judged by name. Low-confidence documents go to Documents/Other.
 - Spreadsheets, Presentations, eBooks, Design, Fonts, Code.
 - Installers (dmg, pkg), Archives (zip and similar), Other.
 - `--by year` adds `<Category>/2026/`; `--by month` adds `<Category>/2026/11 Nov/`. The date is the file's created date.
@@ -30,11 +36,11 @@ Exit codes: 0 success, 2 the request was refused (unsafe folder, bad argument), 
 
 ## Always left in place
 
-Folders, hidden files, apps and bundles, symlinks and aliases, unfinished downloads (.crdownload, .part, .download), and key/certificate files (.p8 .pem .key .p12 .pfx .cer .crt .mobileprovision .env .ppk .jks .keystore .asc .gpg .kdbx .ovpn, and files named `credentials` or `id_rsa` and similar), which are listed under "Needs your attention". Files that exist only in iCloud (not downloaded) are never opened, so they are sorted by name and extension only. It refuses your home folder, `/`, system folders, hidden settings folders such as `~/.ssh`, and anything inside a git repository or code project.
+Folders, hidden files (dot-files, and on Windows anything with the hidden or system attribute, desktop.ini and Thumbs.db), Mac apps and bundles (on Windows, `.exe` and `.msi` files are installers and go to Installers), symlinks, aliases and shortcuts (.lnk, .url, .webloc), unfinished downloads (.crdownload, .part, .download), and key/certificate files (.p8 .pem .key .p12 .pfx .cer .crt .mobileprovision .env .ppk .jks .keystore .asc .gpg .kdbx .ovpn, and files named `credentials` or `id_rsa` and similar), which are listed under "Needs your attention". Files that exist only in iCloud or OneDrive (not downloaded) are never opened, so they are sorted by name and extension only. A file that another program has open cannot be moved on Windows; it is listed as skipped. It refuses your home folder, the top of a disk, system folders (`/System`, `/Library`, `/usr` and so on; `C:\Windows`, `Program Files`, `ProgramData` on Windows), hidden settings folders such as `~/.ssh` or `AppData`, and anything inside a git repository or code project.
 
 ## Where state lives
 
-`~/.claude/tidy-folder/` holds `plans/`, `runs/` (the undo logs), `snapshots/<folder>/`, `logs/` (schedule logs) and demo folders. Schedules (beta) are `~/Library/LaunchAgents/com.tidy-folder.<name>.plist`. If a scheduled check log shows "Operation not permitted", the simplest fix is to remove the schedule; granting access to Python affects every Python script on this Mac.
+`~/.claude/tidy-folder/` holds `plans/`, `runs/` (the undo logs), `snapshots/<folder>/`, `logs/` (schedule logs) and demo folders. Schedules (beta, Mac only) are `~/Library/LaunchAgents/com.tidy-folder.<name>.plist`. If a scheduled check log shows "Operation not permitted", the simplest fix is to remove the schedule; granting access to Python affects every Python script on this Mac.
 
 ## Uninstall
 

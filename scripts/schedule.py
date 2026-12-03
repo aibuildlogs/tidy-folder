@@ -87,7 +87,7 @@ def build_plist(folder, every, at, weekday=None, day=None, by="none") -> dict:
 
 
 def _domain() -> str:
-    return "gui/%d" % os.getuid()
+    return "gui/%d" % getattr(os, "getuid", lambda: 0)()
 
 
 def _run(argv, check=False):

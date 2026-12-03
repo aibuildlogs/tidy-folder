@@ -7,13 +7,13 @@ description: Use when the user wants to tidy, organize, sort or clean up a clutt
 
 Sorts the loose files in ONE folder into type and purpose folders (Screenshots, Images, Documents/Resumes, Installers and so on). Safe by design: a plan first, nothing moves until the person says yes, nothing is overwritten or deleted, and Undo puts back every file that is still where the tidy put it. A helper script does all the file work.
 
-In this file, `<skill dir>` is the "Base directory for this skill" shown when the skill loaded. The script is `python3 "<skill dir>/scripts/tidy.py"`. Folder names with spaces must be quoted. Full command list, exit codes and what each category holds: `references/commands.md`.
+In this file, `<skill dir>` is the "Base directory for this skill" shown when the skill loaded. The script is `python3 "<skill dir>/scripts/tidy.py"` on a Mac or Linux; on Windows use `python` instead of `python3`. Folder names with spaces must be quoted. It works on macOS and Windows; schedules and the screenshot offer are Mac only. Full command list, exit codes and what each category holds: `references/commands.md`.
 
 ## Default: open the page
 
 When the person asks to tidy a folder ("tidy my Desktop"), open the page with the plan already loaded:
 
-1. Resolve the folder (`Desktop` is `~/Desktop`, `Downloads` is `~/Downloads`). If they did not name one, ask which.
+1. Resolve the folder (`Desktop` is `~/Desktop`, `Downloads` is `~/Downloads`; the tool follows these to wherever the OS keeps them, for example inside OneDrive on Windows). If they did not name one, ask which.
 2. Start the page in the BACKGROUND (it blocks until Ctrl-C):
    `python3 "<skill dir>/scripts/tidy.py" serve --open --folder "<folder>"`
 3. Read its output for the printed URL (it contains a token and may use a port above 8777).
@@ -35,15 +35,15 @@ Changes ("put X in Bills", "skip Y"): `tidy.py adjust <plan id> --to "<file name
 
 `tidy.py history` lists runs. Run `tidy.py undo --dry-run <run id>`, show what would move back, get a yes, then `tidy.py undo <run id>`.
 
-Undo puts back every file that is still where the tidy put it. Read its output to the person: files it could not find, files put back under a new "(restored)" name, and files it could not put back ("Could not put back", for example a file locked in Finder). Say "every file went back" only when none of those lists appeared. After a failure the run stays "partial": once the cause is fixed, run `tidy.py undo <run id>` again and only the remaining files are retried.
+Undo puts back every file that is still where the tidy put it. Read its output to the person: files it could not find, files put back under a new "(restored)" name, and files it could not put back ("Could not put back", for example a file that another program has open, or one locked in Finder). Say "every file went back" only when none of those lists appeared. After a failure the run stays "partial": once the cause is fixed, run `tidy.py undo <run id>` again and only the remaining files are retried.
 
 ## What changed since last time
 
 `tidy.py changes "<folder>"` compares the folder with its last snapshot without moving or saving anything. Each new plan also opens with a "Since the last run" section.
 
-## Schedules (beta; plan and notify only)
+## Schedules (beta; Mac only; plan and notify only)
 
-A schedule never moves files. It checks the folder, records a snapshot and sends a Mac notification when there is something to tidy.
+A schedule never moves files. It checks the folder, records a snapshot and sends a Mac notification when there is something to tidy. On Windows and Linux the tool refuses with "Schedules are only available on macOS for now": say so and stop.
 
 1. Work out folder, every day/week/month, time, and weekday if weekly.
 2. Show exactly what will be created: a LaunchAgent in `~/Library/LaunchAgents/` that runs a check at that time. Ask for a yes.
@@ -53,9 +53,9 @@ A schedule never moves files. It checks the folder, records a snapshot and sends
 
 `tidy.py schedule list` shows them; `tidy.py schedule remove "<folder>"` removes one.
 
-## Screenshot offer (once)
+## Screenshot offer (once; Mac only)
 
-Only after a successful apply, in its own message, never in the same message as a question about moving files, and only if the target folder already exists and Screenshots was the biggest group with at least 5 files AND `defaults read com.apple.screencapture location` does not already point at `<folder>/Screenshots`: offer once to save new screenshots there. Only with a yes:
+Skip this section on Windows. Only after a successful apply, in its own message, never in the same message as a question about moving files, and only if the target folder already exists and Screenshots was the biggest group with at least 5 files AND `defaults read com.apple.screencapture location` does not already point at `<folder>/Screenshots`: offer once to save new screenshots there. Only with a yes:
 `defaults write com.apple.screencapture location "<folder>/Screenshots"` then `killall SystemUIServer`. Do not ask again.
 
 ## Trying it safely

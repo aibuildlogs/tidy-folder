@@ -11,7 +11,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(SKILL / "tests"))
 
-from fixtures import make_messy_folder  # noqa: E402
+from fixtures import CAN_SYMLINK, make_messy_folder  # noqa: E402
 from snapshots import (diff_snapshots, folder_key, last_snapshot,  # noqa: E402
                        list_snapshots, save_snapshot, take_snapshot)
 
@@ -35,7 +35,8 @@ class SnapshotTests(unittest.TestCase):
         s = take_snapshot(self.root, "plan")
         e = s["entries"]
         self.assertNotIn(".hidden.txt", e)
-        self.assertEqual(e["link.png"], {"kind": "link"})
+        if CAN_SYMLINK:
+            self.assertEqual(e["link.png"], {"kind": "link"})
         self.assertEqual(e["Tool.app"], {"kind": "bundle", "items": 0})
         self.assertEqual(e["My Folder"], {"kind": "folder", "items": 1})
         self.assertEqual(e["holiday.jpg"]["kind"], "file")

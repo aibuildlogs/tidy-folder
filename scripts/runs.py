@@ -3,7 +3,7 @@
 Standard library only. This is the only module that moves user files, and it
 never overwrites or deletes one. The only thing it ever removes is a folder
 that the same run created, during undo, once that folder is empty (a lone
-.DS_Store counts as empty).
+.DS_Store, or desktop.ini or Thumbs.db on Windows, counts as empty).
 """
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+import platforms
 from classify import inspect_entry, load_rules
 
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
@@ -27,8 +28,7 @@ MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
 KEYS_FOLDER = "Keys & Certificates"
 PROJECT_MARKERS = ("package.json", "pyproject.toml", "Cargo.toml", "go.mod", "pom.xml",
                    "build.gradle", "Package.swift", "Podfile", "Gemfile", "composer.json")
-SYSTEM_DIRS = ("/System", "/Library", "/Applications", "/usr", "/bin", "/sbin", "/opt",
-               "/etc", "/private/etc")
+SYSTEM_DIRS = tuple(platforms.system_dirs())
 RENAME_EXCL = 0x4
 MAX_ATTEMPTS = 5
 
@@ -60,9 +60,24 @@ def _under(path: Path, base: Path) -> bool:
 
 # ---------------------------------------------------------------- safety
 
+def resolve_folder(folder) -> Path:
+    """`folder` as a resolved path. A bare `Desktop` or `~/Desktop` means this user's Desktop
+    wherever the OS keeps it: Windows may have moved it, for example into OneDrive."""
+    p = Path(folder).expanduser()
+    if not p.is_absolute() and len(p.parts) == 1 and not p.exists():
+        known = platforms.known_folder(p.name)
+        if known is not None:
+            p = known
+    elif p.parent == Path.home() and not p.is_dir():
+        known = platforms.known_folder(p.name)
+        if known is not None and known.is_dir():
+            p = known
+    return p.resolve()
+
+
 def check_target(folder) -> Path:
     """Resolve `folder` and refuse anything that is not a plain user folder."""
-    p = Path(folder).expanduser().resolve()
+    p = resolve_folder(folder)
     if not p.is_dir():
         raise UnsafeTarget("not a folder: %s" % p)
     home = Path.home().resolve()
@@ -79,6 +94,8 @@ def check_target(folder) -> Path:
     if inside_home and not _under(p, demo) and any(
             part.startswith(".") for part in p.relative_to(home).parts):
         raise UnsafeTarget("refusing to tidy a hidden settings folder: %s" % p)
+    if inside_home and not _under(p, demo) and _hidden_ancestor(p, home):
+        raise UnsafeTarget("refusing to tidy a hidden settings folder: %s" % p)
     for anc in [p] + list(p.parents):
         if inside_home and anc == home:
             break
@@ -90,6 +107,19 @@ def check_target(folder) -> Path:
         if _has_project_marker(anc):
             raise UnsafeTarget("%s looks like a software project (%s)" % (p, anc))
     return p
+
+
+def _hidden_ancestor(p: Path, home: Path) -> bool:
+    """True if p, or a folder between it and home, carries the OS hidden flag (AppData on Windows)."""
+    for anc in [p] + list(p.parents):
+        if anc == home:
+            return False
+        try:
+            if platforms.hidden_flag(os.stat(anc)):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def _has_project_marker(d: Path) -> bool:
@@ -104,7 +134,10 @@ def _has_project_marker(d: Path) -> bool:
 
 def file_date(path) -> float:
     st = os.stat(path)
-    return getattr(st, "st_birthtime", 0) or st.st_mtime
+    born = getattr(st, "st_birthtime", 0)
+    if not born and platforms.IS_WINDOWS:
+        born = st.st_ctime  # on Windows st_ctime is the creation time
+    return born or st.st_mtime
 
 
 def date_subdir(ts: float, by: str) -> str:
@@ -227,9 +260,10 @@ def load_plan(plan_id: str) -> dict:
 
 
 def _clean_dest(dest: str) -> str:
-    parts = [p for p in str(dest).split("/") if p]
-    if (not parts or str(dest).startswith("/") or any(p == ".." or p.startswith(".") for p in parts)
-            or "\0" in str(dest)):
+    dest = platforms.web_path(dest)  # on Windows a backslash is just another separator
+    parts = [p for p in dest.split("/") if p]
+    if (not parts or dest.startswith("/") or any(p == ".." or p.startswith(".") for p in parts)
+            or "\0" in dest or (platforms.IS_WINDOWS and ":" in dest)):
         raise PlanError("bad destination: %r" % dest)
     return "/".join(parts)
 
@@ -302,6 +336,9 @@ def _fallback_rename(src, dst) -> None:
 
 def safe_rename(src, dst) -> None:
     """Move src to dst. Raises FileExistsError instead of ever replacing dst."""
+    if platforms.IS_WINDOWS:
+        os.rename(src, dst)  # on Windows os.rename never replaces: dst in the way is FileExistsError
+        return
     if not _renamex(src, dst):
         _fallback_rename(src, dst)
 
@@ -352,12 +389,35 @@ def _valid_move(m: dict) -> bool:
     try:
         name, dest_dir, dest_name = m["name"], m["dest_dir"], m["dest_name"]
         if any(not isinstance(x, str) or not x or "/" in x or "\0" in x or x in (".", "..")
-               for x in (name, dest_name)):
+               or (platforms.IS_WINDOWS and ("\\" in x or ":" in x)) for x in (name, dest_name)):
             return False
         _clean_dest(dest_dir)
         return True
     except (KeyError, PlanError):
         return False
+
+
+_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+
+
+def _is_link_like(path) -> bool:
+    """A symlink, or on Windows any reparse point: junctions look like plain folders to
+    islink before Python 3.12, but they can point anywhere on the disk."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & _REPARSE_POINT)
+
+
+def _stays_inside(folder: Path, target: Path) -> bool:
+    """False when `folder` really lives outside `target`: a symlink that islink missed, or a
+    Windows junction (not a link to islink before Python 3.12)."""
+    try:
+        real, root = Path(os.path.realpath(folder)), Path(os.path.realpath(target))
+    except OSError:
+        return False
+    return real == root or root in real.parents
 
 
 def apply_plan(plan) -> dict:
@@ -405,8 +465,10 @@ def _apply_move(target, m, log, moved, created, skip) -> None:
     for part in _clean_dest(m["dest_dir"]).split("/"):
         cur = cur / part
         if os.path.lexists(cur):
-            if os.path.islink(cur) or not os.path.isdir(cur):
+            if _is_link_like(cur) or not os.path.isdir(cur):
                 return skip(name, "a file is in the way of folder %s" % part)
+            if not _stays_inside(cur, target):
+                return skip(name, "folder %s points outside %s" % (part, target.name))
             continue
         try:
             os.mkdir(cur)
@@ -525,12 +587,12 @@ def undo_run(run_id=None, dry_run: bool = False) -> dict:
             if not (_under(d, target) and d != target) or d.is_symlink() or not d.is_dir():
                 continue
             left = [n for n in os.listdir(d) if d / n not in gone]
-            if any(n != ".DS_Store" for n in left):
+            if any(not _housekeeping(n) for n in left):
                 continue
             if not dry_run:
                 try:
-                    if ".DS_Store" in left:
-                        os.unlink(d / ".DS_Store")
+                    for n in left:  # only the OS's own housekeeping files, in a folder this run made
+                        os.unlink(d / n)
                     os.rmdir(d)
                 except OSError:
                     res["kept_dirs"].append(str(d))  # kept, which is not a failure
@@ -544,6 +606,11 @@ def undo_run(run_id=None, dry_run: bool = False) -> dict:
         if log:
             log.close()
     return res
+
+
+def _housekeeping(name: str) -> bool:
+    """A file the OS drops into folders by itself (.DS_Store; desktop.ini and Thumbs.db on Windows)."""
+    return name == ".DS_Store" or (platforms.IS_WINDOWS and name.lower() in ("desktop.ini", "thumbs.db"))
 
 
 def _undo_move(log, frm: Path, to: Path, dry_run: bool) -> bool:

@@ -22,6 +22,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import demo as demo_mod
+import platforms
 import runs
 import schedule as sched
 import service
@@ -49,22 +50,72 @@ class _State:
         self.run = None  # {"id", "status": running|done|error, "error"}
 
 
-# ---------------------------------------------------------------- macOS helpers
+# ---------------------------------------------------------------- the desktop's own dialogs
+
+POWERSHELL_PICK = (
+    "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; "
+    "Add-Type -AssemblyName System.Windows.Forms; "
+    "$o = New-Object System.Windows.Forms.Form; $o.TopMost = $true; $o.ShowInTaskbar = $false; "
+    "$o.Opacity = 0; $o.Width = 0; $o.Height = 0; "
+    "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+    "$d.Description = 'Choose a folder to tidy'; $d.ShowNewFolderButton = $false; "
+    "if ($d.ShowDialog($o) -eq [System.Windows.Forms.DialogResult]::OK) "
+    "{ [Console]::Out.Write($d.SelectedPath); exit 0 } else { exit 128 }")
+PICK_CANCELLED = 128
+
+# Content types for the page's own files. The registry on some Windows machines maps .js
+# or .css to text/plain, and with nosniff the browser would then refuse them.
+_STATIC_TYPES = {".html": "text/html", ".css": "text/css", ".js": "application/javascript",
+                 ".mjs": "application/javascript", ".json": "application/json",
+                 ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif",
+                 ".ico": "image/x-icon", ".woff2": "font/woff2"}
+
+
+def _static_type(name: str) -> str:
+    ext = os.path.splitext(name)[1].lower()
+    ctype = _STATIC_TYPES.get(ext) or mimetypes.guess_type(name)[0] or "application/octet-stream"
+    if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+        ctype += "; charset=utf-8"
+    return ctype
+
+
+def _system_exe(*parts) -> str:
+    """A Windows system program by its full path: a bare name is also looked up in the
+    working folder, which may be the folder being tidied."""
+    return os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), *parts)
+
 
 def _choose_folder():
-    """Show the Finder folder picker. The chosen path, or None if cancelled."""
-    p = subprocess.run(["osascript", "-e", OSASCRIPT_PICK], capture_output=True, text=True)
-    if p.returncode == 0:
-        return p.stdout
-    if "-128" in (p.stderr or ""):  # "User canceled."
-        return None
-    raise RuntimeError((p.stderr or "").strip() or "the folder picker failed")
+    """Show the system's folder picker. The chosen path, or None if cancelled."""
+    if platforms.IS_MAC:
+        p = subprocess.run(["osascript", "-e", OSASCRIPT_PICK], capture_output=True, text=True)
+        if p.returncode == 0:
+            return p.stdout
+        if "-128" in (p.stderr or ""):  # "User canceled."
+            return None
+        raise RuntimeError((p.stderr or "").strip() or "the folder picker failed")
+    if platforms.IS_WINDOWS:
+        exe = _system_exe("System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+        p = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-Sta", "-Command", POWERSHELL_PICK],
+                           capture_output=True, timeout=600,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if p.returncode == 0:
+            return platforms.web_path(p.stdout.decode("utf-8-sig", "replace")) or None
+        if p.returncode == PICK_CANCELLED:
+            return None
+        raise RuntimeError(p.stderr.decode("utf-8", "replace").strip() or "the folder picker failed")
+    raise RuntimeError("there is no folder picker here; type the folder's path instead")
 
 
 def _reveal_path(path):
-    """Show a path in Finder. 'open -R' reveals it and never launches anything."""
-    subprocess.run(["open", "-R", str(path)], stdout=subprocess.DEVNULL,
-                   stderr=subprocess.DEVNULL, timeout=15)
+    """Show a path in Finder or Explorer. Reveals it; never opens or launches anything."""
+    quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "timeout": 15}
+    if platforms.IS_MAC:
+        subprocess.run(["open", "-R", str(path)], **quiet)
+    elif platforms.IS_WINDOWS:
+        subprocess.run('"%s" /select,"%s"' % (_system_exe("explorer.exe"), path), **quiet)
+    else:
+        subprocess.run(["xdg-open", str(Path(path).parent)], **quiet)
 
 
 # ---------------------------------------------------------------- helpers
@@ -96,6 +147,18 @@ def _rel(path, base):
         return str(path)
 
 
+def _web_paths(obj):
+    """The page splits paths on '/', so on Windows every string goes out with forward slashes
+    (a backslash cannot be part of a Windows file name, so it is always a separator)."""
+    if isinstance(obj, str):
+        return platforms.web_path(obj)
+    if isinstance(obj, list):
+        return [_web_paths(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _web_paths(v) for k, v in obj.items()}
+    return obj
+
+
 def _need_str(body, key):
     v = body.get(key)
     if not isinstance(v, str) or not v.strip():
@@ -113,7 +176,9 @@ class _Api:
     def state(self, q, body):
         with self.s.lock:
             plan, run = self.s.plan, dict(self.s.run) if self.s.run else None
-        return {"version": VERSION, "demo": _is_demo(plan), "plan": plan, "run": run}
+        return {"version": VERSION, "demo": _is_demo(plan), "plan": plan, "run": run,
+                "os": platforms.KEY, "file_manager": platforms.FILE_MANAGER,
+                "schedules_note": platforms.SCHEDULES_NOTE}
 
     def _set_plan(self, plan):
         with self.s.lock:
@@ -218,7 +283,7 @@ class _Api:
 
     # -- schedules
     def schedules_get(self, q, body):
-        return {"schedules": sched.list_schedules()}
+        return {"schedules": sched.list_schedules(), "note": platforms.SCHEDULES_NOTE}
 
     def schedules_post(self, q, body):
         return service.add_schedule_flow(
@@ -238,7 +303,7 @@ class _Api:
         chosen = (chosen or "").strip("\r\n")
         if not chosen:
             return {"cancelled": True}
-        if len(chosen) > 1:
+        if len(chosen) > 1 and not re.fullmatch(r"[A-Za-z]:/", chosen):  # keep "C:/", a drive root
             chosen = chosen.rstrip("/")
         return {"folder": chosen}
 
@@ -303,6 +368,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _json(self, status, obj, extra=None):
+        if platforms.IS_WINDOWS:
+            obj = _web_paths(obj)
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self._send(status, data, "application/json; charset=utf-8", extra)
 
@@ -398,10 +465,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._fail(404, "not found")
         if "\0" in rel or not _within(full, base) or not full.is_file():
             return self._fail(404, "not found")
-        ctype = mimetypes.guess_type(full.name)[0] or "application/octet-stream"
-        if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
-            ctype += "; charset=utf-8"
-        self._send(200, full.read_bytes(), ctype)
+        self._send(200, full.read_bytes(), _static_type(full.name))
 
     def do_GET(self):
         self._dispatch("GET")
@@ -425,6 +489,13 @@ class Handler(BaseHTTPRequestHandler):
         self._dispatch("OPTIONS")
 
 
+class _Server(ThreadingHTTPServer):
+    # On Windows SO_REUSEADDR lets a second process bind a port that is already in use, so
+    # the "try the next port" loop would never move on and a second launch would print a
+    # URL whose token belongs to the first page.
+    allow_reuse_address = not platforms.IS_WINDOWS
+
+
 def make_server(port: int = 8777, demo: bool = False, folder=None, dashboard_dir=None):
     """Bind 127.0.0.1 (trying port .. port+20) and return (server, url with token).
 
@@ -440,7 +511,7 @@ def make_server(port: int = 8777, demo: bool = False, folder=None, dashboard_dir
     last = None
     for p in ([0] if port == 0 else range(port, port + 21)):
         try:
-            srv = ThreadingHTTPServer(("127.0.0.1", p), Handler)
+            srv = _Server(("127.0.0.1", p), Handler)
             break
         except OSError as e:
             last = e

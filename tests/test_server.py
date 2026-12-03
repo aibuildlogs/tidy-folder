@@ -17,9 +17,10 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / "scripts"))
 sys.path.insert(0, str(SKILL / "tests"))
 
-from fixtures import make_messy_folder, tree  # noqa: E402
+from fixtures import CAN_SYMLINK, make_messy_folder, tree  # noqa: E402
 
 import demo  # noqa: E402
+import platforms  # noqa: E402
 import runs  # noqa: E402
 import server  # noqa: E402
 
@@ -358,6 +359,7 @@ class FlowTests(ServerCase):
 
 
 class SchedulePickRevealDemoTests(ServerCase):
+    @unittest.skipIf(platforms.SCHEDULES_NOTE, "schedules are Mac-only for now")
     def test_schedules_add_list_remove(self):
         self.assertEqual(self.get("/api/schedules").json["schedules"], [])
         with mock.patch.object(server.service.sched, "kickstart") as k:
@@ -406,6 +408,9 @@ class SchedulePickRevealDemoTests(ServerCase):
             self.assertEqual(self.post("/api/pick-folder").json, {"cancelled": True})
 
     def test_choose_folder_runs_osascript(self):
+        mac = mock.patch.multiple(platforms, IS_MAC=True, IS_WINDOWS=False)
+        mac.start()
+        self.addCleanup(mac.stop)
         cp = subprocess.CompletedProcess([], 0, stdout="/Users/x/Desktop/\n", stderr="")
         with mock.patch.object(server.subprocess, "run", return_value=cp) as m:
             self.assertEqual(server._choose_folder(), "/Users/x/Desktop/\n")
@@ -433,16 +438,18 @@ class SchedulePickRevealDemoTests(ServerCase):
             self.assertEqual(self.post("/api/reveal", {"path": str(self.tmp)}).status, 403)
             esc = str(self.root / ".." / "state")
             self.assertEqual(self.post("/api/reveal", {"path": esc}).status, 403)
-            link = self.root / "sneaky"
-            os.symlink("/etc", link)
-            self.assertEqual(self.post("/api/reveal", {"path": str(link / "hosts")}).status, 403)
+            if CAN_SYMLINK:
+                link = self.root / "sneaky"
+                os.symlink(str(self.tmp), link)
+                self.assertEqual(self.post("/api/reveal", {"path": str(link / "state")}).status, 403)
             self.assertFalse(m.called)
             # a relative path is read as relative to the target
             rel = self.post("/api/reveal", {"path": "holiday.jpg"})
             self.assertEqual(rel.status, 200)
 
     def test_reveal_uses_open_dash_r(self):
-        with mock.patch.object(server.subprocess, "run") as m:
+        with mock.patch.multiple(platforms, IS_MAC=True, IS_WINDOWS=False), \
+                mock.patch.object(server.subprocess, "run") as m:
             server._reveal_path(Path("/tmp/a b"))
         self.assertEqual(m.call_args[0][0], ["open", "-R", "/tmp/a b"])
 
@@ -494,7 +501,7 @@ class MakeServerTests(unittest.TestCase):
                 s.server_close()
 
     def test_no_free_port_raises(self):
-        with mock.patch.object(server, "ThreadingHTTPServer", side_effect=OSError("busy")):
+        with mock.patch.object(server, "_Server", side_effect=OSError("busy")):
             with self.assertRaises(OSError):
                 server.make_server(port=9000)
 
@@ -597,15 +604,26 @@ class ServeCliTests(unittest.TestCase):
         c.close()
         return data
 
+    def stop_clean(self, p):
+        """Ctrl-C and a clean exit. Windows cannot send SIGINT to one process (Ctrl-C goes to
+        the whole console), so there the process is terminated; the clean KeyboardInterrupt
+        path is covered in-process by test_serve_open_uses_webbrowser."""
+        if platforms.IS_WINDOWS:
+            p.terminate()
+            p.wait(10)
+            return
+        import signal
+        p.send_signal(signal.SIGINT)
+        self.assertEqual(p.wait(10), 0)
+
     def test_serve_prints_url_preloads_folder_and_exits_clean_on_sigint(self):
         import signal
         p, url = self.start("--folder", str(self.root))
         self.assertRegex(url, r"^http://127\.0\.0\.1:\d+/\?t=[A-Za-z0-9_-]+$")
         state = self.api(url, "/api/state")
-        self.assertEqual(state["plan"]["target"], str(self.root))
+        self.assertEqual(Path(state["plan"]["target"]), self.root)
         self.assertFalse(state["demo"])
-        p.send_signal(signal.SIGINT)
-        self.assertEqual(p.wait(10), 0)
+        self.stop_clean(p)
 
     def test_serve_demo(self):
         import signal
@@ -613,8 +631,7 @@ class ServeCliTests(unittest.TestCase):
         state = self.api(url, "/api/state")
         self.assertTrue(state["demo"])
         self.assertGreaterEqual(len(state["plan"]["moves"]), 25)
-        p.send_signal(signal.SIGINT)
-        self.assertEqual(p.wait(10), 0)
+        self.stop_clean(p)
 
     def test_serve_open_uses_webbrowser(self):
         import tidy

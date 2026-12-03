@@ -152,6 +152,7 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(schedule.default_agents_dir(),
                          Path.home() / "Library" / "LaunchAgents")
 
+    @unittest.skipUnless(hasattr(os, "getuid"), "launchctl domains are a Unix thing")
     def test_launchctl_argv(self):
         uid = os.getuid()
         with mock.patch.object(schedule, "_run") as run:
