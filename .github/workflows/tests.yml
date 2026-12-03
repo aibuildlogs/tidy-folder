@@ -15,7 +15,7 @@ jobs:
           - { os: macos-latest, python: "3.13" }
           - { os: windows-latest, python: "3.9" }
           - { os: windows-latest, python: "3.13" }
-          - { os: ubuntu-latest, python: "3.9" }
+          - { os: ubuntu-22.04, python: "3.9" }   # ubuntu-latest (26.04) has no 3.9
           - { os: ubuntu-latest, python: "3.13" }
     steps:
       - uses: actions/checkout@v4
@@ -23,11 +23,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m unittest discover -s tests -v
-
-  mac-system-python:
-    name: macOS / the Mac's own python3
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: /usr/bin/python3 --version
-      - run: /usr/bin/python3 -m unittest discover -s tests -v
+      - name: the Mac's own python3
+        if: runner.os == 'macOS'
+        run: /usr/bin/python3 --version && /usr/bin/python3 -m unittest discover -s tests -v

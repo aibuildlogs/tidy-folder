@@ -63,8 +63,15 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.rc("plan", Path.home())[0], 2)
         self.run_ok("scheduled-run", self.root)
         self.assertEqual(tree(self.root), before | {("new.png", 1)})  # never moves
-        out = self.run_ok("schedule", "add", self.root, "--every", "week", "--weekday", "sun",
-                          "--at", "10:00", "--no-load")
+        sched_args = ("schedule", "add", self.root, "--every", "week", "--weekday", "sun",
+                      "--at", "10:00", "--no-load")
+        if platforms.SCHEDULES_NOTE:  # Windows, Linux: refused, in plain words, nothing written
+            code, _, err = self.rc(*sched_args)
+            self.assertEqual(code, 2)
+            self.assertIn(platforms.SCHEDULES_NOTE, err)
+            self.assertIn("No schedules", self.run_ok("schedule", "list"))
+            return
+        out = self.run_ok(*sched_args)
         self.assertIn("com.tidy-folder.", out)
         self.assertIn(".plist", out)
         self.assertIn(".log", out)

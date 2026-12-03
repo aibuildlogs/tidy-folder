@@ -451,7 +451,7 @@ class SchedulePickRevealDemoTests(ServerCase):
         with mock.patch.multiple(platforms, IS_MAC=True, IS_WINDOWS=False), \
                 mock.patch.object(server.subprocess, "run") as m:
             server._reveal_path(Path("/tmp/a b"))
-        self.assertEqual(m.call_args[0][0], ["open", "-R", "/tmp/a b"])
+        self.assertEqual(m.call_args[0][0], ["open", "-R", str(Path("/tmp/a b"))])
 
     def test_demo(self):
         plan = self.post("/api/demo").json

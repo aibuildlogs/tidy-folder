@@ -130,8 +130,8 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(inspect_entry(p, self.rules).reason, "alias")
         self.assertFalse(is_alias(self.root / "notes.md"))
 
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "no FIFOs on Windows")
     def test_not_a_regular_file(self):
-        import os
         fifo = self.root / "pipe"
         os.mkfifo(fifo)
         self.assertEqual(inspect_entry(fifo, self.rules).reason, "not a regular file")
