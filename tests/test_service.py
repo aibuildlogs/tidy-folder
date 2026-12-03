@@ -240,5 +240,23 @@ class ScheduleFolderTests(ServiceBase):
         add.assert_not_called()
 
 
+class DuplicateSummaryTests(unittest.TestCase):
+    def test_identical_files_section(self):
+        plan = fake_plan([mv("a.pdf", "Documents/Bills & Invoices"), mv("a (1).pdf", "Documents/Bills & Invoices")])
+        plan["duplicates"] = [{"names": ["a (1).pdf", "a.pdf"], "size": 1258291}]
+        text = service.summary_text(plan)
+        self.assertIn("Identical files (same content; every copy is kept, nothing is deleted):", text)
+        self.assertIn("  a (1).pdf = a.pdf  (1.2 MB)", text)
+        self.assertLess(text.index("Identical files"), text.index("Nothing has been moved yet"))
+        self.assertNotIn("Identical files", service.summary_text(fake_plan([mv("a.pdf", "Images")])))
+
+    def test_human_size(self):
+        self.assertEqual(service.human_size(0), "0 bytes")
+        self.assertEqual(service.human_size(900), "900 bytes")
+        self.assertEqual(service.human_size(1536), "1.5 KB")
+        self.assertEqual(service.human_size(44 * 1024), "44 KB")
+        self.assertEqual(service.human_size(3 * 1024 ** 3), "3.0 GB")
+
+
 if __name__ == "__main__":
     unittest.main()

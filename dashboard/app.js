@@ -473,6 +473,14 @@
         seg(BY_OPTS, p.by, replan, 'byLabel', running)));
   }
 
+  function fmtSize(n) {
+    if (n < 1024) return n + ' bytes';
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    let i = -1;
+    do { n /= 1024; i++; } while (n >= 1024 && i < units.length - 1);
+    return (n >= 10 ? Math.round(n) : n.toFixed(1)) + ' ' + units[i];
+  }
+
   function panelExtra(p) {
     const attention = p.skipped.filter((s) => s.attention);
     const quiet = p.skipped.filter((s) => !s.attention);
@@ -486,6 +494,13 @@
             class: 'btn small', type: 'button', disabled: !!S.anim,
             onclick: (e) => { e.currentTarget.disabled = true; adjust({ to: [[s.name, KEYS]] }, null, { name: s.name, cat: KEYS, dated: false }); },
           }, 'Move to Keys & Certificates') : null))));
+    }
+    const dups = p.duplicates || [];
+    if (dups.length) {
+      out.append(h('section', { class: 'card', 'aria-label': 'Identical files' },
+        h('h2', { class: 'side-h' }, 'Identical files'),
+        h('p', { class: 'sub', text: 'These have exactly the same content. Every copy is kept and moved as planned; nothing is deleted.' }),
+        h('ul', { class: 'plain-list' }, dups.map((g) => h('li', { text: g.names.join(' = ') + ' (' + fmtSize(g.size) + ')' })))));
     }
     if (quiet.length) {
       const groups = new Map();

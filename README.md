@@ -57,6 +57,7 @@ It only creates the folders that actually get files. You can also sort by year o
 - **Nothing moves until you press Tidy** (or say yes in chat).
 - **It never overwrites or deletes anything.** If two files share a name, one gets "(2)" added.
 - **Undo puts back every file that is still where the tidy put it.** If you moved, renamed or deleted a file afterwards, or a file is locked, Undo lists it instead of guessing, and a second Undo retries only those.
+- **Identical files are pointed out, not deleted:** when two files have exactly the same content, the plan says so. Both still move, and you decide what to do with the spare copy.
 - **Left alone:** folders, hidden files, Mac apps, shortcuts and aliases, downloads still in progress, files that another program has open, and key or certificate files (unless you ask).
 - **Files that live only in iCloud or OneDrive are never downloaded.** They are sorted by name alone.
 - **It refuses code projects**, your home folder, system folders and hidden settings folders.
@@ -104,6 +105,10 @@ python3 scripts/tidy.py schedule list
 ```
 
 More in `references/commands.md`.
+
+## New in 1.2.0
+
+- The plan lists files with identical content, so you can spot re-downloads. Nothing is deleted.
 
 ## New in 1.1.0
 

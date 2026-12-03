@@ -8,6 +8,7 @@ that the same run created, during undo, once that folder is empty (a lone
 from __future__ import annotations
 
 import copy
+import hashlib
 import ctypes
 import errno
 import json
@@ -221,7 +222,68 @@ def build_plan(folder, by="none", include_keys=False, rules=None, source="user")
                                     "attention": entry.attention})
             continue
         plan["moves"].append(_make_move(target, path, category, entry.reason, by, taken))
+    plan["duplicates"] = find_duplicates(target, plan["moves"])
     return plan
+
+
+_DUP_SAMPLE = 64 * 1024        # bytes read from each end before a full hash
+_DUP_MAX_BYTES = 1 << 30        # files over 1 GB are not compared
+
+
+def _digest(path: Path, size: int, full: bool):
+    """SHA-256 of the file, or of its first and last 64 KB when `full` is False. None when
+    the file is not a plain, downloaded, unchanged regular file: cloud placeholders are
+    never opened, since reading one would download it."""
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode) or st.st_size != size or platforms.is_placeholder(st):
+            return None
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            if full or size <= 2 * _DUP_SAMPLE:
+                for chunk in iter(lambda: f.read(1 << 20), b""):
+                    h.update(chunk)
+            else:
+                h.update(f.read(_DUP_SAMPLE))
+                f.seek(size - _DUP_SAMPLE)
+                h.update(f.read(_DUP_SAMPLE))
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def find_duplicates(target: Path, moves: list) -> list:
+    """Groups of byte-identical files among the planned moves, largest first:
+    [{"names": [...], "size": n}, ...]. Only files of equal size are compared, first by a
+    sample from each end and then in full, so most files are never read. Empty files and
+    files over 1 GB are left out. This only reports: every copy still moves as planned."""
+    by_size: dict = {}
+    for m in moves:
+        if 0 < m["size"] <= _DUP_MAX_BYTES:
+            by_size.setdefault(m["size"], []).append(m["name"])
+    groups = []
+    for size, names in by_size.items():
+        if len(names) < 2:
+            continue
+        quick: dict = {}
+        for name in names:
+            d = _digest(target / name, size, full=False)
+            if d:
+                quick.setdefault(d, []).append(name)
+        for cand in quick.values():
+            if len(cand) < 2:
+                continue
+            if size <= 2 * _DUP_SAMPLE:      # the sample was the whole file
+                same = {"": cand}
+            else:
+                same = {}
+                for name in cand:
+                    d = _digest(target / name, size, full=True)
+                    if d:
+                        same.setdefault(d, []).append(name)
+            groups += [{"names": sorted(ns), "size": size} for ns in same.values() if len(ns) > 1]
+    groups.sort(key=lambda g: (-g["size"], g["names"]))
+    return groups
 
 
 def _make_move(target: Path, path: Path, category: str, reason: str, by: str, taken: set) -> dict:

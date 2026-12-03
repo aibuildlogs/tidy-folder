@@ -167,6 +167,15 @@ def _name_list(names, limit=_LIST_NAMES) -> str:
     return shown + (" (+%d more)" % extra if extra > 0 else "")
 
 
+def human_size(n) -> str:
+    if n < 1024:
+        return "%d bytes" % n
+    for unit in ("KB", "MB", "GB", "TB"):
+        n /= 1024.0
+        if n < 1024 or unit == "TB":
+            return ("%.0f %s" if n >= 10 else "%.1f %s") % (n, unit)
+
+
 def format_date(iso) -> str:
     try:
         d = datetime.fromisoformat(iso)
@@ -252,6 +261,12 @@ def summary_text(plan, full=False) -> str:
             if s["reason"] == "key file":
                 line += " (ask to move it to %s/)" % KEYS_FOLDER
             out.append(line)
+    dups = plan.get("duplicates") or []
+    if dups:
+        out.append("Identical files (same content; every copy is kept, nothing is deleted):")
+        for g in dups:
+            out.append("  %s  (%s)" % (" = ".join(short_name(n) for n in g["names"]),
+                                       human_size(g["size"])))
     if moves:
         out.append("Nothing has been moved yet. To apply: tidy.py apply %s" % plan["id"])
     else:

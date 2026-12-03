@@ -637,5 +637,61 @@ class SafetyTests(RunsTestCase):
         self.assertEqual((d / "b").read_text(), "B")
 
 
+class DuplicateTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        env = mock.patch.dict(os.environ, {"TIDY_FOLDER_STATE": str(self.root / "state")})
+        env.start()
+        self.addCleanup(env.stop)
+        self.folder = self.root / "messy"
+        self.folder.mkdir()
+
+    def put(self, name, data):
+        (self.folder / name).write_bytes(data)
+
+    def test_identical_files_are_listed_and_both_still_move(self):
+        self.put("a.pdf", b"%PDF same" * 100)
+        self.put("b.pdf", b"%PDF same" * 100)
+        self.put("c.pdf", b"%PDF diff" * 100)       # same size, different content
+        self.put("d.png", b"\x89PNG" + b"x" * 40)
+        self.put("e.png", b"\x89PNG" + b"x" * 40)
+        self.put("x.txt", b"")                     # empty files are not duplicates
+        self.put("y.txt", b"")
+        plan = build_plan(self.folder)
+        self.assertEqual(plan["duplicates"], [
+            {"names": ["a.pdf", "b.pdf"], "size": 900},
+            {"names": ["d.png", "e.png"], "size": 44}])
+        self.assertEqual(sorted(m["name"] for m in plan["moves"]),
+                         ["a.pdf", "b.pdf", "c.pdf", "d.png", "e.png", "x.txt", "y.txt"])
+        res = apply_plan(plan)
+        self.assertEqual(len(res["moved"]), 7)
+        self.assertEqual(res["skipped"], [])
+        moved = sorted(Path(dst).name for _, dst in res["moved"])
+        self.assertEqual(moved, ["a.pdf", "b.pdf", "c.pdf", "d.png", "e.png", "x.txt", "y.txt"])
+
+    def test_big_files_use_a_sample_then_a_full_hash(self):
+        edge = b"E" * (64 * 1024)
+        self.put("same1.bin", edge + b"M" * 100_000 + edge)
+        self.put("same2.bin", edge + b"M" * 100_000 + edge)
+        self.put("middle.bin", edge + b"N" * 100_000 + edge)   # same sample, different middle
+        groups = runs.find_duplicates(self.folder, build_plan(self.folder)["moves"])
+        self.assertEqual([g["names"] for g in groups], [["same1.bin", "same2.bin"]])
+
+    def test_placeholders_are_never_opened(self):
+        self.put("a.pdf", b"%PDF same" * 100)
+        self.put("b.pdf", b"%PDF same" * 100)
+        plan = build_plan(self.folder)
+        with mock.patch.object(runs.platforms, "is_placeholder", return_value=True), \
+                mock.patch("builtins.open", side_effect=AssertionError("must not open a placeholder")):
+            self.assertEqual(runs.find_duplicates(self.folder, plan["moves"]), [])
+
+    def test_old_plans_without_the_key_still_work(self):
+        plan = build_plan(self.folder)
+        del plan["duplicates"]
+        import service
+        self.assertNotIn("Identical files", service.summary_text(plan))
+
+
 if __name__ == "__main__":
     unittest.main()

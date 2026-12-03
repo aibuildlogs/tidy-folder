@@ -74,8 +74,10 @@ def make_demo_folder(root) -> Path:
     root.mkdir(parents=True, exist_ok=True)
     made = []
 
-    def put(name, data=b"\0" * 32):
+    def put(name, data=None):
         p = root / name
+        if data is None:  # distinct bytes per file, so only the deliberate pair below is identical
+            data = name.encode("utf-8") + b"\0" * 32
         if isinstance(data, str):
             p.write_text(data)
         else:
@@ -107,11 +109,13 @@ def make_demo_folder(root) -> Path:
     _pdf(root / "scan_003.pdf",
          "Payslip Pay Period Nov 2026 Gross Pay Net Pay Total Deductions")
     _pdf(root / "Electricity Bill Nov.pdf", "Electricity")
+    _pdf(root / "Electricity Bill Nov (1).pdf", "Electricity")  # a re-download: identical content
     _pdf(root / "Jane_Doe_Resume_2026.pdf", "Curriculum vitae")
     _docx(root / "document (3).docx",
           "Work Experience Education Skills Projects Professional Summary")
     made += [root / n for n in ("scan_001.pdf", "scan_002.pdf", "scan_003.pdf",
-                                "Electricity Bill Nov.pdf", "Jane_Doe_Resume_2026.pdf",
+                                "Electricity Bill Nov.pdf", "Electricity Bill Nov (1).pdf",
+                                "Jane_Doe_Resume_2026.pdf",
                                 "document (3).docx")]
     put("budget.xlsx")
     put("quarterly_deck.pptx")

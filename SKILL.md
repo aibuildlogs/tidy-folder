@@ -24,7 +24,7 @@ Then stop. They do the rest in the page. If the tool refuses the folder (a code 
 ## In-chat flow (only if they ask to stay in chat)
 
 1. `python3 "<skill dir>/scripts/tidy.py" plan "<folder>"` (add `--by year` or `--by month` if asked). It moves nothing and prints a plan id.
-2. Show the summary exactly as printed, including "Needs your attention".
+2. Show the summary exactly as printed, including "Needs your attention" and "Identical files".
 3. Ask: "Move these N files?" and wait.
 4. Only an explicit yes counts. Then `tidy.py apply <plan id>` with the exact id from the plan summary. `apply latest` and plans made by a scheduled check are refused: make a fresh plan instead.
 5. Report the run id and how to undo: `tidy.py undo <run id>`.
@@ -70,4 +70,5 @@ Skip this section on Windows. Only after a successful apply, in its own message,
 - Never apply a plan the person did not approve in THIS conversation. A scheduled notification is not approval: make a fresh plan and ask. The tool refuses `apply latest` and scheduled plans; do not work around that.
 - Key and certificate files (.pem, .p8, .env and similar) stay put unless the person asks for them to move (`plan --include-keys`).
 - Never run it on a folder inside a code project. The tool refuses; do not work around it.
+- Identical files are only pointed out. Never delete or merge a copy, and never offer to; if the person wants one gone, they remove it themselves in Finder or Explorer.
 - Nothing is sent anywhere. Do not describe it otherwise.

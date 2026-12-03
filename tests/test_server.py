@@ -456,6 +456,8 @@ class SchedulePickRevealDemoTests(ServerCase):
     def test_demo(self):
         plan = self.post("/api/demo").json
         self.assertGreaterEqual(len(plan["moves"]), 25)
+        self.assertEqual([g["names"] for g in plan["duplicates"]],
+                         [["Electricity Bill Nov (1).pdf", "Electricity Bill Nov.pdf"]])
         target = Path(plan["target"])
         self.assertTrue(target.is_dir())
         self.assertEqual(target.name, "Desktop")
