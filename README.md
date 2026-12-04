@@ -126,7 +126,7 @@ More in `references/commands.md`.
 
 ## Requirements
 
-macOS or Windows 10/11, Python 3.9 or newer (a Mac prompts you to install it with `xcode-select --install`; on Windows use `winget install --id Python.Python.3.12` or python.org), and Claude Code. It also works without Claude through the page or the commands above. The tests run on macOS, Windows and Linux on every change.
+macOS or Windows 10/11, Python 3.9 or newer (a Mac prompts you to install it with `xcode-select --install`; on Windows use `winget install --id Python.Python.3.12` or python.org), and Claude Code. It also works without Claude through the page or the commands above. The test suite (`python3 -m unittest discover -s tests`) has been run on macOS, Windows and Linux.
 
 ## License
 
