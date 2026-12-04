@@ -128,6 +128,18 @@ More in `references/commands.md`.
 
 macOS or Windows 10/11, Python 3.9 or newer (a Mac prompts you to install it with `xcode-select --install`; on Windows use `winget install --id Python.Python.3.12` or python.org), and Claude Code. It also works without Claude through the page or the commands above. The test suite (`python3 -m unittest discover -s tests`) has been run on macOS, Windows and Linux.
 
+## Contributing
+
+Bug reports and pull requests are welcome.
+
+- Found a problem? [Open an issue](https://github.com/aibuildlogs/tidy-folder/issues). Say whether you are on a Mac or Windows, your Python version (`python3 --version`), and what the plan or the page showed. Never paste your undo log or real file names you would not want public.
+- For anything bigger than a small fix, open an issue first so we agree on the shape before you write it.
+- Keep the rules that make it safe: files are moved, never deleted or overwritten; a plan is shown and the person says yes before anything moves; every move is logged so Undo can put it back. A change that weakens one of these will not be merged.
+- Standard library only. No dependencies, no build step, no CI; the maintainer runs the tests by hand before merging.
+- Add or update a test in `tests/` and run the whole suite before you send a pull request: `python3 -m unittest discover -s tests` (on Windows, `python`). It takes about a minute and should report no failures.
+- Keep personal data out of the repo: no real names, no paths from your own machine, no file names from your own folders. The tests use `/Users/x` and `C:/Users/x`.
+- Reports from real Windows PCs are especially useful: the Windows side has only been exercised in tests so far.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
